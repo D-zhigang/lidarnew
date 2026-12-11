@@ -29,6 +29,11 @@ jobs:
         run: |
           python -c "import ctypes; d=ctypes.CDLL(r'dist/drivers/windows_x64/lidar_bridge.dll'); [getattr(d,n) for n in ('mlc_create','mlc_feed','mlc_read','mlc_error','mlc_destroy')]; print('DLL loaded and C ABI exports verified')"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Test all RoboSense model registrations
+        shell: pwsh
+        run: |
+          python tests/smoke_models.py dist/drivers/windows_x64/lidar_bridge.dll
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:
           name: driver-windows-x64

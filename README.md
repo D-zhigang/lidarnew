@@ -23,3 +23,6 @@
 - Windows 提前定义 NOMINMAX、WIN32_LEAN_AND_MEAN、_USE_MATH_DEFINES；EMX 使用 std::isnan。
 - Windows Actions 配置、编译、安装和 ctypes 导出检查分开执行，失败立即停止。
 - 原截图仅显示安装失败，无法确定实际第一条 MSVC 错误；此修订针对源码中发现的潜在兼容问题。Windows 仍须通过 Actions 验证。
+
+## 全型号注册修订
+新增 RS48、RSP48、RSP80、RSP128、RSM3、RSE1、RSM1_JUMBO、RSMX，共 21 种速腾型号映射。Jumbo 单独允许大 UDP 报文，普通型号仍限制 1500 字节。原 mlc_* ABI 不变。Windows 工作流新增 21 型号初始化烟测。真实点云及 Jumbo 报文未验证。

@@ -26,6 +26,7 @@ struct Bridge {
     std::mutex mutex;
     std::vector<float> latest;
     uint64_t seq=0;
+    bool jumbo=false;
     std::string error;
     std::unique_ptr<rs::LidarDriver<Cloud>> rsdriver;
     // Callback lifetime must outlive decoder shutdown.
@@ -67,7 +68,16 @@ struct Bridge {
         else if(model=="RSFAIRY")type=rs::RSFAIRY;
         else if(model=="RSEM4")type=rs::RSEM4;
         else if(model=="RSAIRY")type=rs::RSAIRY;
+        else if(model=="RS48")type=rs::RS48;
+        else if(model=="RSP48")type=rs::RSP48;
+        else if(model=="RSP80")type=rs::RSP80;
+        else if(model=="RSP128")type=rs::RSP128;
+        else if(model=="RSM3")type=rs::RSM3;
+        else if(model=="RSE1")type=rs::RSE1;
+        else if(model=="RSM1_JUMBO")type=rs::RSM1_JUMBO;
+        else if(model=="RSMX")type=rs::RSMX;
         else throw std::runtime_error("unsupported model");
+        jumbo=(type==rs::RSM1_JUMBO);
         rsdriver.reset(new rs::LidarDriver<Cloud>());
         rs::RSDriverParam p;p.lidar_type=type;p.input_type=rs::RAW_PACKET;
         rsdriver->regExceptionCallback([this](const rs::Error& e){std::lock_guard<std::mutex> lock(mutex);error=e.toString();});
@@ -85,8 +95,9 @@ API void* mlc_create(const char* model,char* error,int cap) {
     catch(...){if(error&&cap>0)std::snprintf(error,cap,"unknown driver error");return nullptr;}
 }
 API int mlc_feed(void* h,const uint8_t* data,int n) {
-    if(!h||!data||n<2||n>1500)return 0;
+    if(!h||!data||n<2)return 0;
     auto* p=static_cast<Bridge*>(h);
+    if(n>(p->jumbo?65507:1500))return 0;
     try {
         if(p->lsdriver){if(n<1206||n>1212)return 0;p->lsdriver->CollectionDataArrive(const_cast<uint8_t*>(data),static_cast<uint16_t>(n));}
         else if(p->rsdriver){rs::Packet pkt(static_cast<size_t>(n));std::memcpy(pkt.buf_.data(),data,n);p->rsdriver->decodePacket(pkt);}
