@@ -1,0 +1,65 @@
+name: Build lightweight lidar driver libraries
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure Windows driver
+        shell: pwsh
+        run: |
+          cmake -S drivers/native -B build -A x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Compile Windows driver
+        shell: pwsh
+        run: |
+          cmake --build build --config Release --parallel 2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Install Windows driver
+        shell: pwsh
+        run: |
+          if (!(Test-Path build/Release/lidar_bridge.dll)) { throw "DLL was not produced" }
+          cmake --install build --config Release --prefix dist/drivers/windows_x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Test Windows driver exports
+        shell: pwsh
+        run: |
+          python -c "import ctypes; d=ctypes.CDLL(r'dist/drivers/windows_x64/lidar_bridge.dll'); [getattr(d,n) for n in ('mlc_create','mlc_feed','mlc_read','mlc_error','mlc_destroy')]; print('DLL loaded and C ABI exports verified')"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: driver-windows-x64
+          path: dist
+  linux:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build using Ubuntu 20.04 ABI
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src -e ARCH ubuntu:20.04 bash -euxc '
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get update
+            apt-get install -y cmake g++ ca-certificates
+            if [ "$ARCH" = aarch64 ]; then
+              apt-get install -y g++-aarch64-linux-gnu
+              printf "set(CMAKE_SYSTEM_NAME Linux)\nset(CMAKE_SYSTEM_PROCESSOR aarch64)\nset(CMAKE_C_COMPILER aarch64-linux-gnu-gcc)\nset(CMAKE_CXX_COMPILER aarch64-linux-gnu-g++)\n" >/tmp/aarch64.cmake
+              cmake -S drivers/native -B /tmp/build -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=/tmp/aarch64.cmake
+            else
+              cmake -S drivers/native -B /tmp/build -DCMAKE_BUILD_TYPE=Release
+            fi
+            cmake --build /tmp/build --parallel 2
+            cmake --install /tmp/build --prefix /src/dist/drivers/linux_$ARCH
+          '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: driver-linux-${{ matrix.arch }}-ubuntu20.04
+          path: dist
